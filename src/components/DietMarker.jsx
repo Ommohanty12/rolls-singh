@@ -8,3 +8,4 @@ export function DietMarker({ diet }) {
     />
   );
 }
+// ok
