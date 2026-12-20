@@ -1,14 +1,8 @@
-import { SHOP_CONFIG } from "../data/menuData";
+import { formatTelHref, getMapsDirectionsUrl } from "../data/siteConfig";
 
 function formatCartItemLabel(item) {
-  if (item.format === "addon") {
-    return `${item.name} (Add-on)`;
-  }
   if (item.format === "meal") {
     return `${item.name} (Meal)`;
-  }
-  if (item.category === "rolls") {
-    return `${item.name} (Roll)`;
   }
   return item.name;
 }
@@ -26,25 +20,26 @@ function buildWhatsappMessage(items, total) {
 }
 
 export function OrderDock({
-  cart,
+  cartItems,
+  settings,
   drawerOpen,
   onToggleDrawer,
   onCloseDrawer,
   onClearOrder,
   onUpdateQty
 }) {
-  const items = Array.from(cart.values());
-  const count = items.reduce((sum, item) => sum + item.qty, 0);
-  const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const count = cartItems.reduce((sum, item) => sum + item.qty, 0);
+  const total = cartItems.reduce((sum, item) => sum + item.price * item.qty, 0);
   const hasItems = count > 0;
 
   const whatsappHref = hasItems
-    ? `https://wa.me/${SHOP_CONFIG.whatsappNumber}?text=${encodeURIComponent(
-        buildWhatsappMessage(items, total)
+    ? `https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(
+        buildWhatsappMessage(cartItems, total)
       )}`
     : "#menu";
 
-  const telHref = `tel:+${SHOP_CONFIG.whatsappNumber}`;
+  const telHref = formatTelHref(settings.phone, settings.whatsappNumber);
+  const directionsUrl = getMapsDirectionsUrl(settings.address);
 
   return (
     <div className="bottom-dock" id="bottomDock">
@@ -74,7 +69,7 @@ export function OrderDock({
             </div>
 
             <ul className="order-list" id="orderList">
-              {items.map((item) => (
+              {cartItems.map((item) => (
                 <li className="order-list-item" key={item.key}>
                   <div className="order-item-info">
                     <span className="order-item-name">
@@ -162,7 +157,7 @@ export function OrderDock({
           Call
         </a>
         <a
-          href={SHOP_CONFIG.mapsDirectionsUrl}
+          href={directionsUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="mobile-action-btn mobile-action-btn--dir"

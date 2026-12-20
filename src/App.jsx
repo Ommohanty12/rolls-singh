@@ -1,35 +1,107 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  getCachedMenu,
+  getCachedSettings,
+  getMenu,
+  getSettings
+} from "../storage.js";
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
 import { WhatWeServe } from "./components/WhatWeServe";
 import { MenuSection } from "./components/MenuSection";
-import { OrderOnline } from "./components/OrderOnline";
 import { VisitUs } from "./components/VisitUs";
 import { Footer } from "./components/Footer";
 import { OrderDock } from "./components/OrderDock";
 
+function isMenuChanged(prev, next) {
+  if (!next) return false;
+  if (next.updatedAt && prev.updatedAt && next.updatedAt > prev.updatedAt) {
+    return true;
+  }
+  return (
+    JSON.stringify(prev.categories) !== JSON.stringify(next.categories) ||
+    JSON.stringify(prev.items) !== JSON.stringify(next.items)
+  );
+}
+
+function isSettingsChanged(prev, next) {
+  if (!next) return false;
+  if (next.updatedAt && prev.updatedAt && next.updatedAt > prev.updatedAt) {
+    return true;
+  }
+  return (
+    prev.whatsappNumber !== next.whatsappNumber ||
+    prev.phone !== next.phone ||
+    prev.address !== next.address ||
+    prev.openingTime !== next.openingTime ||
+    prev.closingTime !== next.closingTime
+  );
+}
+
 export function App() {
-  const [activeTab, setActiveTab] = useState("rolls");
-  const [diet, setDiet] = useState("veg");
+  const [menu, setMenu] = useState(() => getCachedMenu());
+  const [settings, setSettings] = useState(() => getCachedSettings());
+  const [diet, setDiet] = useState("all");
   const [format, setFormat] = useState("single");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState(() => new Map());
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  function handleSelectServingCategory(menuTab) {
-    setActiveTab(menuTab);
-    setSearch("");
-    const el = document.getElementById("menu");
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
-  }
+  useEffect(() => {
+    let cancelled = false;
 
-  function handleTabChange(nextTab) {
-    setActiveTab(nextTab);
-    if (nextTab === "rolls" && diet === "all") {
-      setDiet("veg");
+    async function loadLive() {
+      const [remoteMenu, remoteSettings] = await Promise.all([
+        getMenu(),
+        getSettings()
+      ]);
+      if (cancelled) return;
+      setMenu((prev) => (isMenuChanged(prev, remoteMenu) ? remoteMenu : prev));
+      setSettings((prev) =>
+        isSettingsChanged(prev, remoteSettings) ? remoteSettings : prev
+      );
     }
+
+    loadLive();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const resolvedCartItems = useMemo(() => {
+    const itemsById = new Map(menu.items.map((item) => [item.id, item]));
+    const resolved = [];
+    cart.forEach((entry) => {
+      const liveItem = itemsById.get(entry.itemId);
+      if (!liveItem || liveItem.available === false) return;
+      const isMeal =
+        entry.format === "meal" &&
+        typeof liveItem.mealPrice === "number" &&
+        liveItem.mealPrice > 0;
+      const price = isMeal ? liveItem.mealPrice : liveItem.price;
+      resolved.push({
+        key: entry.key,
+        itemId: liveItem.id,
+        format: isMeal ? "meal" : "single",
+        name: liveItem.name,
+        price,
+        qty: entry.qty
+      });
+    });
+    return resolved;
+  }, [cart, menu.items]);
+
+  function handleSelectServingCategory(targetCategoryId) {
+    setSearch("");
+    setDiet("all");
+    requestAnimationFrame(() => {
+      const el =
+        document.getElementById(`cat-${targetCategoryId}`) ||
+        document.getElementById("menu");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
   }
 
   function handleAddToCart(item) {
@@ -41,8 +113,7 @@ export function App() {
       } else {
         next.set(item.key, {
           key: item.key,
-          category: item.category,
-          diet: item.diet,
+          itemId: item.itemId,
           format: item.format,
           name: item.name,
           price: item.price,
@@ -78,13 +149,12 @@ export function App() {
 
   return (
     <>
-      <Header />
+      <Header settings={settings} />
       <main id="top">
-        <Hero />
+        <Hero settings={settings} />
         <WhatWeServe onSelectCategory={handleSelectServingCategory} />
         <MenuSection
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
+          menu={menu}
           diet={diet}
           onDietChange={setDiet}
           format={format}
@@ -95,12 +165,12 @@ export function App() {
           onAdd={handleAddToCart}
           onUpdateQty={handleUpdateQty}
         />
-        <OrderOnline />
-        <VisitUs />
+        <VisitUs settings={settings} />
       </main>
-      <Footer />
+      <Footer settings={settings} />
       <OrderDock
-        cart={cart}
+        cartItems={resolvedCartItems}
+        settings={settings}
         drawerOpen={drawerOpen}
         onToggleDrawer={() => setDrawerOpen((open) => !open)}
         onCloseDrawer={() => setDrawerOpen(false)}

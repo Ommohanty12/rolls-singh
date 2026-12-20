@@ -1,4 +1,4 @@
-import { SERVING_CATEGORIES } from "../data/menuData";
+import { SERVING_CATEGORIES } from "../data/siteConfig";
 import { MediaSlot } from "./MediaSlot";
 
 export function WhatWeServe({ onSelectCategory }) {
@@ -14,7 +14,7 @@ export function WhatWeServe({ onSelectCategory }) {
 
         <div className="serve-grid">
           {SERVING_CATEGORIES.map((cat) => {
-            const hasMenu = Boolean(cat.menuTab);
+            const hasMenu = Boolean(cat.targetCategoryId);
             const CardTag = hasMenu ? "button" : "article";
 
             return (
@@ -22,7 +22,7 @@ export function WhatWeServe({ onSelectCategory }) {
                 key={cat.id}
                 type={hasMenu ? "button" : undefined}
                 className={`serve-card ${hasMenu ? "serve-card--interactive" : ""}`}
-                onClick={hasMenu ? () => onSelectCategory(cat.menuTab) : undefined}
+                onClick={hasMenu ? () => onSelectCategory(cat.targetCategoryId) : undefined}
               >
                 <MediaSlot
                   src={cat.image}
@@ -31,10 +31,17 @@ export function WhatWeServe({ onSelectCategory }) {
                   className="media-slot media-slot--cat"
                 />
                 <div className="serve-card-body">
-                  <h3 className="serve-name">{cat.name}</h3>
-                  <p className={hasMenu ? "serve-note" : "serve-note serve-note--counter"}>
-                    {cat.note}
-                  </p>
+                  <div>
+                    <h3 className="serve-name">{cat.name}</h3>
+                    <p className={hasMenu ? "serve-note" : "serve-note serve-note--counter"}>
+                      {cat.note}
+                    </p>
+                  </div>
+                  {hasMenu && (
+                    <span className="serve-arrow" aria-hidden="true">
+                      Menu &rarr;
+                    </span>
+                  )}
                 </div>
               </CardTag>
             );

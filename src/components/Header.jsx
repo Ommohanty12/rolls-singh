@@ -1,8 +1,8 @@
-import { SHOP_CONFIG } from "../data/menuData";
+import { formatTelHref } from "../data/siteConfig";
 import { MediaSlot } from "./MediaSlot";
 
-export function Header() {
-  const telHref = `tel:+${SHOP_CONFIG.whatsappNumber}`;
+export function Header({ settings }) {
+  const telHref = formatTelHref(settings.phone, settings.whatsappNumber);
 
   return (
     <header className="site-header">

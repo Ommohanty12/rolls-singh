@@ -1,40 +1,79 @@
-import {
-  BURGERS_MENU,
-  FRIES_MENU,
-  MENU_TABS,
-  ROLLS_MENU,
-  SANDWICHES_MENU
-} from "../data/menuData";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DietMarker } from "./DietMarker";
 
-function makeItemKey(item) {
-  return `${item.category}|${item.diet}|${item.format}|${item.name}`;
+const ROLL_TIERS = [
+  "Classic",
+  "Favourites",
+  "Signature",
+  "Supreme",
+  "Special",
+  "2 fillers in 1 roll"
+];
+
+function makeCartKey(itemId, effectiveFormat) {
+  return `${itemId}::${effectiveFormat}`;
 }
 
-function MenuItemCard({ item, cart, onAdd, onUpdateQty }) {
-  const key = makeItemKey(item);
+function MenuItemCard({
+  item,
+  format,
+  cart,
+  onAdd,
+  onUpdateQty,
+  hideTierNote
+}) {
+  const hasMeal = typeof item.mealPrice === "number" && item.mealPrice > 0;
+  const effectiveFormat = format === "meal" && hasMeal ? "meal" : "single";
+  const activePrice = effectiveFormat === "meal" ? item.mealPrice : item.price;
+  const key = makeCartKey(item.id, effectiveFormat);
   const inCart = cart.get(key);
+  const isAvailable = item.available !== false;
+
+  const altPriceHint = hasMeal
+    ? effectiveFormat === "meal"
+      ? `Meal (Item ₹${item.price})`
+      : `Meal ₹${item.mealPrice}`
+    : "Single rate";
 
   return (
-    <article className={`menu-card ${inCart ? "menu-card--in-cart" : ""}`}>
+    <article
+      className={`menu-card ${inCart && isAvailable ? "menu-card--in-cart" : ""} ${
+        !isAvailable ? "menu-card--sold-out" : ""
+      }`}
+    >
       <div className="menu-card-info">
         <div className="menu-card-name-row">
-          <DietMarker diet={item.diet} />
+          <DietMarker diet={item.veg ? "veg" : "nonveg"} />
           <h4 className="menu-card-name">{item.name}</h4>
         </div>
         <p className="menu-card-meta">
-          <span className="menu-card-price">&#8377;{item.price}</span>
-          <span> &middot; {item.subtitle}</span>
+          <span className="menu-card-price">&#8377;{activePrice}</span>
+          <span> &middot; {altPriceHint}</span>
         </p>
+        {item.note && !hideTierNote && (
+          <p className="menu-card-note">{item.note}</p>
+        )}
       </div>
 
       <div className="menu-card-action">
-        {!inCart ? (
+        {!isAvailable ? (
+          <span className="sold-out-badge" aria-label={`${item.name} is sold out`}>
+            Sold out
+          </span>
+        ) : !inCart ? (
           <button
             type="button"
             className="add-btn"
             aria-label={`Add ${item.name}`}
-            onClick={() => onAdd({ ...item, key })}
+            onClick={() =>
+              onAdd({
+                key,
+                itemId: item.id,
+                format: effectiveFormat,
+                name: item.name,
+                price: activePrice
+              })
+            }
           >
             Add
           </button>
@@ -64,70 +103,44 @@ function MenuItemCard({ item, cart, onAdd, onUpdateQty }) {
   );
 }
 
-function getAllSearchableItems(format, rollDiet) {
-  const isMeal = format === "meal";
-  const results = [];
+function groupCategoryItems(items) {
+  const tierSet = new Set(ROLL_TIERS.map((t) => t.toLowerCase()));
+  const hasTierNotes = items.some(
+    (item) => item.note && tierSet.has(item.note.trim().toLowerCase())
+  );
 
-  ["veg", "nonveg"].forEach((d) => {
-    const rollMenu = ROLLS_MENU[d];
-    rollMenu.groups.forEach((group) => {
-      const price = isMeal ? group.mealPrice : group.singlePrice;
-      group.items.forEach((name) => {
-        results.push({
-          category: "rolls",
-          groupLabel: `${rollMenu.label} Rolls · ${group.tier}`,
-          diet: d,
-          format,
-          name,
-          price,
-          subtitle: isMeal ? "Meal (Roll + fries + cold drink)" : "Roll only"
-        });
-      });
-    });
+  if (!hasTierNotes) {
+    return [{ label: null, items, isTierGroup: false }];
+  }
+
+  const map = new Map();
+  items.forEach((item) => {
+    const rawNote = (item.note || "").trim();
+    const isKnownTier = rawNote && tierSet.has(rawNote.toLowerCase());
+    const key = isKnownTier ? rawNote : "More";
+    if (!map.has(key)) {
+      map.set(key, []);
+    }
+    map.get(key).push(item);
   });
 
-  BURGERS_MENU.items.forEach((item) => {
-    results.push({
-      category: "burgers",
-      groupLabel: `Burgers · ${item.diet === "veg" ? "Veg" : "Non-veg"}`,
-      diet: item.diet,
-      format,
-      name: item.name,
-      price: isMeal ? item.mealPrice : item.singlePrice,
-      subtitle: isMeal ? "Meal (Burger + fries + cold drink)" : "Burger only"
-    });
+  const groups = [];
+  ROLL_TIERS.forEach((tier) => {
+    for (const [k, list] of map.entries()) {
+      if (k.toLowerCase() === tier.toLowerCase()) {
+        groups.push({ label: k, items: list, isTierGroup: true });
+        map.delete(k);
+      }
+    }
   });
-
-  SANDWICHES_MENU.items.forEach((item) => {
-    results.push({
-      category: "sandwiches",
-      groupLabel: `Sandwiches · ${item.diet === "veg" ? "Veg" : "Non-veg"}`,
-      diet: item.diet,
-      format,
-      name: item.name,
-      price: isMeal ? item.mealPrice : item.singlePrice,
-      subtitle: isMeal ? "Meal (Sandwich + fries + cold drink)" : "Sandwich only"
-    });
-  });
-
-  FRIES_MENU.items.forEach((item) => {
-    results.push({
-      category: "fries",
-      groupLabel: "Fries",
-      diet: item.diet,
-      format: "rate",
-      name: item.name,
-      price: item.singlePrice,
-      subtitle: "Regular portion"
-    });
-  });
-
-  return results;
+  for (const [k, list] of map.entries()) {
+    groups.push({ label: k, items: list, isTierGroup: true });
+  }
+  return groups;
 }
 
 export function MenuSection({
-  activeTab,
-  onTabChange,
+  menu,
   diet,
   onDietChange,
   format,
@@ -138,281 +151,103 @@ export function MenuSection({
   onAdd,
   onUpdateQty
 }) {
-  const isMeal = format === "meal";
+  const sortedCategories = useMemo(
+    () => [...menu.categories].sort((a, b) => a.order - b.order),
+    [menu.categories]
+  );
+
+  const [activeCategoryId, setActiveCategoryId] = useState(
+    () => sortedCategories[0]?.id || ""
+  );
+  const tabBarRef = useRef(null);
+
   const query = search.trim().toLowerCase();
-  const effectiveRollDiet = diet === "nonveg" ? "nonveg" : "veg";
 
-  const singleLabel =
-    activeTab === "burgers"
-      ? "Burger only"
-      : activeTab === "sandwiches"
-        ? "Sandwich only"
-        : "Roll only";
+  const visibleSections = useMemo(() => {
+    return sortedCategories
+      .map((cat) => {
+        const catItems = menu.items.filter((item) => {
+          if (item.categoryId !== cat.id) return false;
+          if (diet === "veg" && !item.veg) return false;
+          if (diet === "nonveg" && item.veg) return false;
+          if (query) {
+            const nameMatch = item.name.toLowerCase().includes(query);
+            const noteMatch = (item.note || "").toLowerCase().includes(query);
+            const catMatch = cat.name.toLowerCase().includes(query);
+            return nameMatch || noteMatch || catMatch;
+          }
+          return true;
+        });
 
-  const mealNote =
-    activeTab === "rolls"
-      ? ROLLS_MENU[effectiveRollDiet].mealComboNote
-      : activeTab === "burgers"
-        ? BURGERS_MENU.mealComboNote
-        : activeTab === "sandwiches"
-          ? SANDWICHES_MENU.mealComboNote
-          : "All Fries are served at single rate (Taxes extra)";
-
-  function renderRollsContent() {
-    const rollMenu = ROLLS_MENU[effectiveRollDiet];
-    return (
-      <>
-        <div className="menu-status" aria-live="polite">
-          Showing {rollMenu.label} Rolls &middot;{" "}
-          {isMeal ? rollMenu.mealComboNote : "Single roll prices"}
-        </div>
-
-        <div className="menu-groups">
-          {rollMenu.groups.map((group) => {
-            const price = isMeal ? group.mealPrice : group.singlePrice;
-            return (
-              <div className="tier-block" key={group.tier}>
-                <div className="tier-header">
-                  <h3 className="tier-title">{group.tier}</h3>
-                  <span className="tier-price-tag">
-                    &#8377;{price} ({isMeal ? "Meal" : "Roll"})
-                  </span>
-                </div>
-                <div className="tier-grid">
-                  {group.items.map((name) => (
-                    <MenuItemCard
-                      key={name}
-                      item={{
-                        category: "rolls",
-                        diet: effectiveRollDiet,
-                        format,
-                        name,
-                        price,
-                        subtitle: isMeal
-                          ? "Meal (1 roll + fries + cold drink)"
-                          : "Roll only"
-                      }}
-                      cart={cart}
-                      onAdd={onAdd}
-                      onUpdateQty={onUpdateQty}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="addons-section">
-          <div className="addons-head">
-            <h3 className="addons-title">Add-ons</h3>
-            <span className="addons-sub">For {rollMenu.label} rolls</span>
-          </div>
-          <div className="addons-grid">
-            {rollMenu.addons.map((addon) => (
-              <MenuItemCard
-                key={addon.id}
-                item={{
-                  category: "addon",
-                  diet: addon.diet,
-                  format: "addon",
-                  name: addon.name,
-                  price: addon.price,
-                  subtitle: "Roll add-on"
-                }}
-                cart={cart}
-                onAdd={onAdd}
-                onUpdateQty={onUpdateQty}
-              />
-            ))}
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  function renderBurgersOrSandwiches(menuData, categoryId, singularLabel) {
-    const filtered = menuData.items.filter((item) => {
-      if (diet === "veg" || diet === "nonveg") {
-        return item.diet === diet;
-      }
-      return true;
-    });
-
-    const vegItems = filtered.filter((i) => i.diet === "veg");
-    const nonVegItems = filtered.filter((i) => i.diet === "nonveg");
-
-    const sections = [
-      { label: "Veg", items: vegItems },
-      { label: "Non-veg", items: nonVegItems }
-    ].filter((s) => s.items.length > 0);
-
-    return (
-      <>
-        <div className="menu-status" aria-live="polite">
-          Showing {filtered.length} {categoryId} &middot;{" "}
-          {isMeal ? menuData.mealComboNote : `${singularLabel} prices`}
-        </div>
-
-        <div className="menu-groups">
-          {sections.map((sec) => (
-            <div className="tier-block" key={sec.label}>
-              <div className="tier-header">
-                <h3 className="tier-title">{sec.label}</h3>
-                <span className="tier-price-tag">
-                  {isMeal ? "Meal Combo" : singularLabel}
-                </span>
-              </div>
-              <div className="tier-grid">
-                {sec.items.map((item) => (
-                  <MenuItemCard
-                    key={item.name}
-                    item={{
-                      category: categoryId,
-                      diet: item.diet,
-                      format,
-                      name: item.name,
-                      price: isMeal ? item.mealPrice : item.singlePrice,
-                      subtitle: isMeal
-                        ? `Meal (${singularLabel.toLowerCase()} + fries + cold drink)`
-                        : singularLabel
-                    }}
-                    cart={cart}
-                    onAdd={onAdd}
-                    onUpdateQty={onUpdateQty}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="addons-section">
-          <div className="addons-head">
-            <h3 className="addons-title">Add-ons</h3>
-            <span className="addons-sub">For Burgers &amp; Sandwiches</span>
-          </div>
-          <div className="addons-grid">
-            {menuData.addons.map((addon) => (
-              <MenuItemCard
-                key={addon.id}
-                item={{
-                  category: "addon",
-                  diet: addon.diet,
-                  format: "addon",
-                  name: addon.name,
-                  price: addon.price,
-                  subtitle: "Burger / Sandwich add-on"
-                }}
-                cart={cart}
-                onAdd={onAdd}
-                onUpdateQty={onUpdateQty}
-              />
-            ))}
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  function renderFriesContent() {
-    return (
-      <>
-        <div className="menu-status" aria-live="polite">
-          Showing {FRIES_MENU.items.length} Fries options &middot; Veg
-        </div>
-        <div className="menu-groups">
-          <div className="tier-block">
-            <div className="tier-header">
-              <h3 className="tier-title">Fries Menu</h3>
-              <span className="tier-price-tag">Rate</span>
-            </div>
-            <div className="tier-grid">
-              {FRIES_MENU.items.map((item) => (
-                <MenuItemCard
-                  key={item.name}
-                  item={{
-                    category: "fries",
-                    diet: item.diet,
-                    format: "rate",
-                    name: item.name,
-                    price: item.singlePrice,
-                    subtitle: "Regular portion"
-                  }}
-                  cart={cart}
-                  onAdd={onAdd}
-                  onUpdateQty={onUpdateQty}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  function renderSearchContent() {
-    const allItems = getAllSearchableItems(format, effectiveRollDiet).filter(
-      (item) => {
-        const matchesQuery =
-          item.name.toLowerCase().includes(query) ||
-          item.groupLabel.toLowerCase().includes(query);
-        if (!matchesQuery) return false;
-        if (diet === "veg" || diet === "nonveg") {
-          return item.diet === diet;
+        return {
+          category: cat,
+          items: catItems,
+          groups: groupCategoryItems(catItems)
+        };
+      })
+      .filter((sec) => {
+        if (query || diet !== "all") {
+          return sec.items.length > 0;
         }
         return true;
+      });
+  }, [sortedCategories, menu.items, diet, query]);
+
+  useEffect(() => {
+    if (
+      visibleSections.length > 0 &&
+      !visibleSections.some((s) => s.category.id === activeCategoryId)
+    ) {
+      setActiveCategoryId(visibleSections[0].category.id);
+    }
+  }, [visibleSections, activeCategoryId]);
+
+  useEffect(() => {
+    if (visibleSections.length === 0) return;
+
+    function handleScroll() {
+      const offset = 165;
+      let currentId = visibleSections[0].category.id;
+      for (const sec of visibleSections) {
+        const el = document.getElementById(`cat-${sec.category.id}`);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= offset) {
+          currentId = sec.category.id;
+        }
       }
-    );
+      setActiveCategoryId(currentId);
+    }
 
-    const grouped = new Map();
-    allItems.forEach((item) => {
-      if (!grouped.has(item.groupLabel)) {
-        grouped.set(item.groupLabel, []);
-      }
-      grouped.get(item.groupLabel).push(item);
-    });
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [visibleSections]);
 
-    return (
-      <>
-        <div className="menu-status" aria-live="polite">
-          Found {allItems.length} {allItems.length === 1 ? "item" : "items"} across
-          menu matching &ldquo;{search.trim()}&rdquo;
-        </div>
+  useEffect(() => {
+    const navEl = tabBarRef.current;
+    if (!navEl || !activeCategoryId) return;
+    const activeBtn = navEl.querySelector(`[data-cat-pill="${activeCategoryId}"]`);
+    if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
+      activeBtn.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center"
+      });
+    }
+  }, [activeCategoryId]);
 
-        {allItems.length === 0 ? (
-          <div className="empty-state">
-            No menu items match &ldquo;{search.trim()}&rdquo;. Try clearing search
-            or switching Veg / Non-veg.
-          </div>
-        ) : (
-          <div className="menu-groups">
-            {Array.from(grouped.entries()).map(([groupLabel, items]) => (
-              <div className="tier-block" key={groupLabel}>
-                <div className="tier-header">
-                  <h3 className="tier-title">{groupLabel}</h3>
-                  <span className="tier-price-tag">
-                    {items.length} {items.length === 1 ? "match" : "matches"}
-                  </span>
-                </div>
-                <div className="tier-grid">
-                  {items.map((item) => (
-                    <MenuItemCard
-                      key={`${item.groupLabel}-${item.name}`}
-                      item={item}
-                      cart={cart}
-                      onAdd={onAdd}
-                      onUpdateQty={onUpdateQty}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </>
-    );
+  function handleScrollToCategory(catId) {
+    setActiveCategoryId(catId);
+    const el = document.getElementById(`cat-${catId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
+
+  const totalMatches = visibleSections.reduce(
+    (sum, sec) => sum + sec.items.length,
+    0
+  );
 
   return (
     <section id="menu" className="section section--bordered">
@@ -420,110 +255,71 @@ export function MenuSection({
         <div className="section-head">
           <h2 className="section-title">Full Menu</h2>
           <p className="section-subtitle">
-            Browse Rolls, Burgers, Sandwiches, and Fries. Build your order and send it straight on WhatsApp.
+            Browse Rolls, Burgers, Sandwiches, Fries &amp; Add-ons. Build your order and send it straight on WhatsApp.
           </p>
-        </div>
-
-        <div className="category-tabs" role="tablist" aria-label="Menu categories">
-          {MENU_TABS.map((tab) => {
-            const isActive = activeTab === tab.id && query === "";
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`category-tab ${isActive ? "is-active" : ""}`}
-                onClick={() => {
-                  onTabChange(tab.id);
-                  if (query !== "") onSearchChange("");
-                }}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
         </div>
 
         <div className="menu-controls" aria-label="Menu filters">
           <div className="controls-top">
-            {activeTab !== "fries" && (
-              <div
-                className={`switch-group ${
-                  activeTab === "rolls" ? "switch-group--2" : "switch-group--3"
-                }`}
-                role="group"
-                aria-label="Diet filter"
+            <div
+              className="switch-group switch-group--3"
+              role="group"
+              aria-label="Diet filter"
+            >
+              <button
+                type="button"
+                className={`switch-btn ${diet === "all" ? "is-active" : ""}`}
+                aria-pressed={diet === "all"}
+                onClick={() => onDietChange("all")}
               >
-                {activeTab !== "rolls" && (
-                  <button
-                    type="button"
-                    className={`switch-btn ${diet === "all" ? "is-active" : ""}`}
-                    aria-pressed={diet === "all"}
-                    onClick={() => onDietChange("all")}
-                  >
-                    All
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={`switch-btn ${
-                    (activeTab === "rolls" ? effectiveRollDiet : diet) === "veg"
-                      ? "is-active"
-                      : ""
-                  }`}
-                  aria-pressed={
-                    (activeTab === "rolls" ? effectiveRollDiet : diet) === "veg"
-                  }
-                  onClick={() => onDietChange("veg")}
-                >
-                  <DietMarker diet="veg" />
-                  <span>Veg</span>
-                </button>
-                <button
-                  type="button"
-                  className={`switch-btn ${
-                    (activeTab === "rolls" ? effectiveRollDiet : diet) === "nonveg"
-                      ? "is-active"
-                      : ""
-                  }`}
-                  aria-pressed={
-                    (activeTab === "rolls" ? effectiveRollDiet : diet) === "nonveg"
-                  }
-                  onClick={() => onDietChange("nonveg")}
-                >
-                  <DietMarker diet="nonveg" />
-                  <span>Non-veg</span>
-                </button>
-              </div>
-            )}
+                All
+              </button>
+              <button
+                type="button"
+                className={`switch-btn ${diet === "veg" ? "is-active" : ""}`}
+                aria-pressed={diet === "veg"}
+                onClick={() => onDietChange("veg")}
+              >
+                <DietMarker diet="veg" />
+                <span>Veg</span>
+              </button>
+              <button
+                type="button"
+                className={`switch-btn ${diet === "nonveg" ? "is-active" : ""}`}
+                aria-pressed={diet === "nonveg"}
+                onClick={() => onDietChange("nonveg")}
+              >
+                <DietMarker diet="nonveg" />
+                <span>Non-veg</span>
+              </button>
+            </div>
 
             <div className="format-wrap">
-              {activeTab !== "fries" && (
-                <div
-                  className="switch-group switch-group--2"
-                  role="group"
-                  aria-label="Single or Meal"
+              <div
+                className="switch-group switch-group--2"
+                role="group"
+                aria-label="Item or Meal price"
+              >
+                <button
+                  type="button"
+                  className={`switch-btn ${format === "single" ? "is-active" : ""}`}
+                  aria-pressed={format === "single"}
+                  onClick={() => onFormatChange("single")}
                 >
-                  <button
-                    type="button"
-                    className={`switch-btn ${format === "single" ? "is-active" : ""}`}
-                    aria-pressed={format === "single"}
-                    onClick={() => onFormatChange("single")}
-                  >
-                    {singleLabel}
-                  </button>
-                  <button
-                    type="button"
-                    className={`switch-btn ${format === "meal" ? "is-active" : ""}`}
-                    aria-pressed={format === "meal"}
-                    onClick={() => onFormatChange("meal")}
-                  >
-                    Meal
-                  </button>
-                </div>
-              )}
-              <p className="format-note">{mealNote}</p>
+                  Item
+                </button>
+                <button
+                  type="button"
+                  className={`switch-btn ${format === "meal" ? "is-active" : ""}`}
+                  aria-pressed={format === "meal"}
+                  onClick={() => onFormatChange("meal")}
+                >
+                  Meal
+                </button>
+              </div>
+              <p className="format-note">
+                Meal = Item + Fries + Cold Drink (where available)
+              </p>
             </div>
           </div>
 
@@ -535,7 +331,7 @@ export function MenuSection({
               type="search"
               id="menuSearch"
               className="search-input"
-              placeholder="Search rolls, burgers, sandwiches, or fries..."
+              placeholder="Search rolls, burgers, sandwiches, fries, or add-ons..."
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               autoComplete="off"
@@ -552,20 +348,108 @@ export function MenuSection({
             )}
           </div>
         </div>
+      </div>
 
-        {query !== ""
-          ? renderSearchContent()
-          : activeTab === "rolls"
-            ? renderRollsContent()
-            : activeTab === "burgers"
-              ? renderBurgersOrSandwiches(BURGERS_MENU, "burgers", "Burger")
-              : activeTab === "sandwiches"
-                ? renderBurgersOrSandwiches(
-                    SANDWICHES_MENU,
-                    "sandwiches",
-                    "Sandwich"
-                  )
-                : renderFriesContent()}
+      {visibleSections.length > 0 && (
+        <div className="sticky-category-nav" ref={tabBarRef}>
+          <div className="container">
+            <div
+              className="category-tabs-scroll"
+              role="navigation"
+              aria-label="Menu categories"
+            >
+              {visibleSections.map(({ category }) => {
+                const isActive = activeCategoryId === category.id;
+                return (
+                  <button
+                    key={category.id}
+                    type="button"
+                    data-cat-pill={category.id}
+                    className={`category-pill ${isActive ? "is-active" : ""}`}
+                    aria-current={isActive ? "true" : undefined}
+                    onClick={() => handleScrollToCategory(category.id)}
+                  >
+                    {category.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="container">
+        {query !== "" && (
+          <div className="menu-status" aria-live="polite">
+            Found {totalMatches} {totalMatches === 1 ? "item" : "items"} matching &ldquo;
+            {search.trim()}&rdquo;
+          </div>
+        )}
+
+        {visibleSections.length === 0 ? (
+          <div className="empty-state">
+            No menu items match your filters. Try clearing search or switching Veg / Non-veg.
+          </div>
+        ) : (
+          <div className="menu-categories-stack">
+            {visibleSections.map(({ category, items, groups }) => (
+              <div
+                key={category.id}
+                id={`cat-${category.id}`}
+                className="category-section"
+              >
+                <div className="category-section-head">
+                  <h3 className="category-section-title">{category.name}</h3>
+                  <span className="category-section-count">
+                    {items.length} {items.length === 1 ? "item" : "items"}
+                  </span>
+                </div>
+
+                {items.length === 0 ? (
+                  <div className="empty-state">
+                    No items in this category yet.
+                  </div>
+                ) : (
+                  <div className="menu-groups">
+                    {groups.map((grp) => (
+                      <div
+                        className="tier-block"
+                        key={grp.label || "default"}
+                      >
+                        {grp.label && (
+                          <div className="tier-header">
+                            <h4 className="tier-title">{grp.label}</h4>
+                            <span className="tier-price-tag">
+                              {grp.items.length}{" "}
+                              {grp.items.length === 1 ? "option" : "options"}
+                            </span>
+                          </div>
+                        )}
+                        <div className="tier-grid">
+                          {grp.items.map((item) => (
+                            <MenuItemCard
+                              key={item.id}
+                              item={item}
+                              format={format}
+                              cart={cart}
+                              onAdd={onAdd}
+                              onUpdateQty={onUpdateQty}
+                              hideTierNote={
+                                grp.isTierGroup &&
+                                grp.label &&
+                                grp.label.toLowerCase() !== "2 fillers in 1 roll"
+                              }
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

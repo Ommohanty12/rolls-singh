@@ -1,8 +1,8 @@
-import { SHOP_CONFIG } from "../data/menuData";
+import { formatClosesText, formatTelHref } from "../data/siteConfig";
 import { MediaSlot } from "./MediaSlot";
 
-export function Footer() {
-  const telHref = `tel:+${SHOP_CONFIG.whatsappNumber}`;
+export function Footer({ settings }) {
+  const telHref = formatTelHref(settings.phone, settings.whatsappNumber);
 
   return (
     <footer className="site-footer">
@@ -17,12 +17,12 @@ export function Footer() {
           <div className="footer-info">
             <p className="footer-title">Rolls Singh — Bistupur, Jamshedpur</p>
             <p className="footer-meta">
-              {SHOP_CONFIG.closesText} &middot;{" "}
-              <a href={telHref}>{SHOP_CONFIG.phoneDisplay}</a>
+              Open {formatClosesText(settings.closingTime, settings.openingTime)} &middot;{" "}
+              <a href={telHref}>{settings.phone}</a>
             </p>
           </div>
         </div>
-        <p className="footer-disclaimer">Demo concept, not the official website</p>
+        <p className="footer-disclaimer">Fresh rolls, burgers, sandwiches &amp; fries</p>
       </div>
     </footer>
   );

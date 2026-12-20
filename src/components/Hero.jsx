@@ -1,8 +1,8 @@
-import { SHOP_CONFIG } from "../data/menuData";
+import { SITE_INFO, formatOpenTill } from "../data/siteConfig";
 import { MediaSlot } from "./MediaSlot";
 
-export function Hero() {
-  const whatsappDirectUrl = `https://wa.me/${SHOP_CONFIG.whatsappNumber}`;
+export function Hero({ settings }) {
+  const whatsappDirectUrl = `https://wa.me/${settings.whatsappNumber}`;
 
   return (
     <section className="hero section">
@@ -15,18 +15,24 @@ export function Hero() {
               placeholder="images/logo.png"
               className="logo-slot logo-slot--hero"
             />
-            <span className="hours-badge">{SHOP_CONFIG.hours}</span>
+            <span className="hours-badge">
+              <span className="hours-dot" aria-hidden="true" />
+              {formatOpenTill(settings.closingTime, settings.openingTime)}
+            </span>
           </div>
 
-          <p className="hero-kicker">Bistupur, Jamshedpur</p>
-          <h1 className="hero-title">{SHOP_CONFIG.tagline}</h1>
+          <p className="hero-kicker">Bistupur, Jamshedpur &middot; Outer Circle Road</p>
+          <h1 className="hero-title">{SITE_INFO.tagline}</h1>
           <p className="hero-sub">
-            Rolls, Burgers, Sandwiches, and Fries made fresh until late night on Outer Circle Road.
+            Flame-grilled kathi rolls, double-filler specials, crispy burgers, loaded grilled sandwiches, and golden fries — rolled fresh to order and served hot till late night.
+          </p>
+          <p className="hero-detail">
+            Order any item solo or upgrade to a Meal combo with fries &amp; a chilled drink, then send your order straight to our counter on WhatsApp.
           </p>
 
           <div className="hero-actions">
             <a href="#menu" className="btn btn--yellow btn--lg">
-              See menu
+              See full menu
             </a>
             <a
               href={whatsappDirectUrl}
@@ -37,15 +43,27 @@ export function Hero() {
               Order on WhatsApp
             </a>
           </div>
+
+          <ul className="hero-highlights" aria-label="Highlights">
+            <li>Freshly rolled on order</li>
+            <li>Item &amp; Meal combos</li>
+            <li>Direct counter WhatsApp</li>
+          </ul>
         </div>
 
         <div className="hero-media">
-          <MediaSlot
-            src="images/hero-rolls.jpg"
-            alt="Rolls Singh signature wraps in Bistupur, Jamshedpur"
-            placeholder="Add photo: images/hero-rolls.jpg"
-            className="media-slot media-slot--hero"
-          />
+          <div className="hero-media-frame">
+            <MediaSlot
+              src="images/hero-rolls.jpg"
+              alt="Rolls Singh signature wraps in Bistupur, Jamshedpur"
+              placeholder="Add photo: images/hero-rolls.jpg"
+              className="media-slot media-slot--hero"
+            />
+            <div className="hero-media-caption">
+              <span className="hero-caption-title">Hot off the tawa</span>
+              <span className="hero-caption-tag">Veg &amp; Non-Veg</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
